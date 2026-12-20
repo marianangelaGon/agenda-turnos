@@ -6,7 +6,7 @@ Portal web estático contenedorizado con Nginx y Docker para la gestión informa
 - `src/`: Código fuente estático (`index.html`, `styles.css`, `verificacion.html`).
 - `Dockerfile`: Definición de construcción de imagen basada en `nginx:1.27-alpine`.
 - `compose.yaml`: Orquestación local en puerto `8080`, límites de recursos y healthcheck.
-- `.github/workflows/ci-cd.yml`: Pipeline automatizado de `build`, `test` y `deploy`.
+- `.github/workflows/ci-cd.yml`: Pipeline automatizado de `build`, `test` y `deploy` .
 
 ## Ejecución Local
 1. Validar configuración:
