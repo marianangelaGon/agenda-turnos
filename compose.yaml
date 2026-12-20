@@ -1,0 +1,21 @@
+services:
+  agenda-turnos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agenda-turnos-web
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/verificacion.html"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    mem_limit: 128m
+    cpus: 0.50
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
