@@ -1,0 +1,94 @@
+name: Pipeline CI/CD - Agenda Turnos
+
+# Disparadores: se ejecuta ante cambios directos en main o al abrir/actualizar un Pull Request
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Principio de mínimo privilegio: el token solo requiere lectura del repositorio
+permissions:
+  contents: read
+
+# Control de concurrencia: cancela ejecuciones previas en la misma rama para evitar colisiones
+concurrency:
+  group: agenda-turnos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # JOB 1: Construcción y validación estructural de la imagen Docker
+  build:
+    name: Build - Construcción de Imagen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código fuente del repositorio
+        uses: actions/checkout@v4
+
+      - name: Validar sintaxis de Docker Compose
+        run: docker compose config
+
+      - name: Construir imagen Docker del portal
+        run: docker build --tag agenda-turnos:${{ github.sha }} .
+
+  # JOB 2: Pruebas automatizadas de contenido y contrato HTTP (depende de build)
+  test:
+    name: Test - Validación de Contenido y Ruta de Verificación
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código fuente del repositorio
+        uses: actions/checkout@v4
+
+      - name: Verificar existencia y contenido mínimo de archivos HTML/CSS
+        run: |
+          test -f src/index.html
+          test -f src/styles.css
+          test -f src/verificacion.html
+          grep -q "Agenda Turnos" src/index.html
+          grep -q "status: ok" src/verificacion.html
+      - name: Levantar contenedor temporal para pruebas de integración
+        run: docker run -d --name test-agenda -p 8080:80 $(docker build -q .)
+
+      - name: Comprobar respuesta HTTP 200 en página principal y verificacion.html
+        run: |
+          sleep 2
+          curl --fail --silent http://localhost:8080/ | grep -q "Especialidades"
+          curl --fail --silent http://localhost:8080/verificacion.html | grep -q "status: ok"
+      - name: Eliminar contenedor temporal de pruebas
+        if: always()
+        run: docker rm -f test-agenda
+
+  # JOB 3: Despliegue controlado en entorno simulado de desarrollo (solo en rama main tras aprobar test)
+  deploy:
+    name: Deploy - Despliegue Controlado en Desarrollo
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener código fuente del repositorio
+        uses: actions/checkout@v4
+
+      - name: Desplegar servicio mediante Docker Compose
+        run: docker compose up -d --build
+
+      - name: Esperar estado saludable y verificar endpoint /verificacion.html
+        run: |
+          for intento in {1..10}; do
+            if curl --fail --silent http://localhost:8080/verificacion.html | grep -q "status: ok"; then
+              echo "Verificación operativa exitosa."
+              docker compose ps
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose logs --no-color
+          exit 1
+      - name: Capturar estado y logs antes de finalizar
+        if: always()
+        run: |
+          docker compose ps
+          docker compose logs --no-color
+      - name: Limpieza segura del entorno simulado
+        if: always()
+        run: docker compose down --volumes
